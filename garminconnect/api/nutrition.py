@@ -119,6 +119,9 @@ _LOCALE_TTL = 300.0
 # Taken while a method reads a record and sends it back whole, so two such
 # edits from this process can't undo each other.
 _EDIT_LOCK = threading.RLock()
+
+# Taken to check and replace a client's kept locale in one step.
+_LOCALE_LOCK = threading.Lock()
 # Until when an edit that got no answer may still land, by kind (settings,
 # meals, food log, ...). Until then another edit of that kind is refused: it
 # would read a record that may predate the write and send it back whole,
@@ -476,8 +479,8 @@ class NutritionMixin(GarminBase):
 
         The settings in effect today hold the region and language the user
         picked in the app. They are read once per day and login, and again
-        after a few minutes: the read is kept after it has completed a locale,
-        and is read again when a later call needs a value it lacks.
+        after a few minutes: the latest read is kept, and the settings are
+        read again when a later call needs a value it lacks.
         """
         if region_code is not None and language_code is not None:
             return region_code, language_code
@@ -516,19 +519,21 @@ class NutritionMixin(GarminBase):
             region_code = settings.get("regionCode") or None
         if language_code is None:
             language_code = settings.get("languageCode") or None
+        if fresh:
+            # Kept even if it can't complete this locale, so an older read
+            # isn't reused by a call that passes the missing value.
+            with _LOCALE_LOCK:
+                latest = self._nutrition_locale_cache
+                # A lookup that overlapped this one may have stored a newer
+                # read, which stays.
+                newer = latest is not None and latest[2] > now
+                if now >= self._nutrition_uncached_until and not newer:
+                    self._nutrition_locale_cache = (key, settings, now)
         if region_code is None or language_code is None:
             raise ValueError(
                 "no valid food-database region or language in the nutrition "
                 "settings; pass region_code and language_code"
             )
-        latest = self._nutrition_locale_cache
-        if (
-            fresh
-            and now >= self._nutrition_uncached_until
-            # A lookup that overlapped this one may have stored a newer read.
-            and (latest is None or latest[2] <= now)
-        ):
-            self._nutrition_locale_cache = (key, settings, now)
         return region_code, language_code
 
     def _nutrition_locale(
@@ -1294,7 +1299,8 @@ class NutritionMixin(GarminBase):
                 # The food-database region and language may have changed (even
                 # if no answer came back), so no earlier lookup is reused.
                 self._nutrition_settings_version += 1
-                self._nutrition_locale_cache = None
+                with _LOCALE_LOCK:
+                    self._nutrition_locale_cache = None
             return self._accepted(resp, what, where)
 
     def calculate_nutrition_goals(

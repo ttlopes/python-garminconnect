@@ -139,17 +139,37 @@ def test_locale_is_read_again_after_logout(api, monkeypatch):
 
 
 def test_locale_is_read_again_after_a_login_without_display_name(api, monkeypatch):
-    from garminconnect.api import base
-
     g, rec = api
-    monkeypatch.setattr(base.time, "sleep", lambda _s: None)
-    monkeypatch.setattr(g.client, "connectapi", lambda _path, **_kw: {"fullName": ""})
-    g._load_social_profile()
+    monkeypatch.delenv("GARMINTOKENS", raising=False)
+    g.display_name = None
     g.search_foods("rice")
-    g._load_social_profile()
+    assert _last(rec)[2]["params"]["regionCode"] == "PT"
+
+    def loads(data):
+        # Tokens for another account, which has no display name either.
+        g.client.di_token = data
+
+    monkeypatch.setattr(g.client, "loads", loads)
+    # Only the token swap is tested; the profile isn't loaded again.
+    monkeypatch.setattr(g, "_load_profile_and_settings", lambda: None)
+    rec.responses[f"{_N}/settings/"] = {"regionCode": "ES", "languageCode": "es-ES"}
+    g.login('{"di_token": "second-account"}')
     assert g.display_name is None
     g.search_foods("rice")
-    assert len([c for c in rec.calls if c[1].startswith(f"{_N}/settings/")]) == 2
+    assert _last(rec)[2]["params"]["regionCode"] == "ES"
+
+
+def test_a_newer_partial_read_replaces_the_kept_one(api):
+    g, rec = api
+    rec.responses[f"{_N}/settings/"] = {"regionCode": "PT"}
+    g.search_foods("rice", language_code="pt-PT")
+    # The region changes in the app, and the settings still have no language.
+    rec.responses[f"{_N}/settings/"] = {"regionCode": "ES"}
+    with pytest.raises(ValueError, match="no valid food-database"):
+        g.search_foods("rice")
+    g.search_foods("rice", language_code="en-US")
+    # The newer read is used, not the one from before the change.
+    assert _last(rec)[2]["params"]["regionCode"] == "ES"
 
 
 def test_partial_settings_are_kept_once_they_complete_a_locale(api):
@@ -2482,6 +2502,24 @@ def test_a_slow_settings_read_keeps_a_newer_one(api, monkeypatch, clock):
     # The slow read finished last but doesn't replace the newer one.
     assert g._nutrition_locale_cache is not None
     assert g._nutrition_locale_cache[1]["regionCode"] == "ES"
+
+
+def test_a_kept_locale_is_checked_and_replaced_under_one_lock(api):
+    import threading
+
+    from garminconnect.api import nutrition
+
+    g, _ = api
+    with nutrition._LOCALE_LOCK:
+        lookup = threading.Thread(target=g.search_foods, args=("rice",))
+        lookup.start()
+        lookup.join(0.5)
+        # The lookup has read the settings but waits for the lock to store
+        # them, so another lookup can't store a newer read in between.
+        assert lookup.is_alive()
+        assert g._nutrition_locale_cache is None
+    lookup.join()
+    assert g._nutrition_locale_cache is not None
 
 
 def test_settings_read_during_a_login_are_not_used(api, monkeypatch):
