@@ -84,7 +84,13 @@ def test_missing_locale_in_settings_asks_for_it(api):
 
 @pytest.mark.parametrize(
     ("region", "language"),
-    [("USA", "en-US"), ("U1", "en-US"), ("US", "english"), ("US", ""), ("US", "en-US\n")],
+    [
+        ("USA", "en-US"),
+        ("U1", "en-US"),
+        ("US", "english"),
+        ("US", ""),
+        ("US", "en-US\n"),
+    ],
 )
 def test_bad_region_or_language_is_rejected(api, region, language):
     g, _ = api
@@ -376,7 +382,9 @@ def test_profile_load_drops_the_old_timezone(api, monkeypatch):
     g, _ = api
     g.time_zone, g._time_zone_loaded = "America/Los_Angeles", True
     monkeypatch.setattr(
-        g.client, "connectapi", lambda _p, **_kw: {"displayName": "other", "fullName": ""}
+        g.client,
+        "connectapi",
+        lambda _p, **_kw: {"displayName": "other", "fullName": ""},
     )
     g._load_social_profile()
     assert (g.time_zone, g._time_zone_loaded) == (None, False)
@@ -991,7 +999,9 @@ def test_update_nutrition_meals_refuses_another_meal_id(wapi, given):
     rec.responses[f"{_N}/meals/"] = {"meals": [{"mealId": 1}, {"mealId": 11}]}
     key = 1 if given is True else 11
     with pytest.raises(ValueError, match="mealId cannot be changed"):
-        g.update_nutrition_meals("2026-12-04", {key: {"mealId": given, "enabled": False}})
+        g.update_nutrition_meals(
+            "2026-12-04", {key: {"mealId": given, "enabled": False}}
+        )
     assert client.calls == []
 
 
@@ -1134,7 +1144,6 @@ def test_update_nutrition_meals_rejects_empty_changes_and_times(wapi, change):
     assert rec.calls == []
 
 
-
 def test_repeated_log_ids_are_sent_once(wapi):
     g, _, client = wapi
     g.delete_food_logs("2026-12-04", ["aaa111", " aaa111", "aaa111"])
@@ -1154,7 +1163,9 @@ def test_log_food_checks_arguments_before_any_request(wapi, kwargs):
     g, rec, client = wapi
     args = {"food_id": "1", "serving_id": "2", "servings": 1.0, **kwargs}
     with pytest.raises(ValueError):
-        g.log_food("2026-12-04", 11, args.pop("food_id"), args.pop("serving_id"), **args)
+        g.log_food(
+            "2026-12-04", 11, args.pop("food_id"), args.pop("serving_id"), **args
+        )
     assert rec.calls == []
     assert client.calls == []
 
@@ -1269,16 +1280,18 @@ def test_demo_labels_tell_quick_adds_apart():
     namespace: dict = {}
     exec(compile(ast.Module(wanted, []), "demo.py", "exec"), namespace)  # noqa: S102
     label = namespace["_food_label"]
-    small = {"logId": "q1", "mealTime": "09:00:00", "nutritionContent": {"calories": 100}}
+    small = {
+        "logId": "q1",
+        "mealTime": "09:00:00",
+        "nutritionContent": {"calories": 100},
+    }
     big = {**small, "logId": "q2", "nutritionContent": {"calories": 500}}
     assert label(small) != label(big)
     assert "100 kcal" in label(small)
     assert "500 kcal" in label(big)
 
 
-def test_an_unreadable_food_log_answer_says_the_write_went_through(
-    wapi, monkeypatch
-):
+def test_an_unreadable_food_log_answer_says_the_write_went_through(wapi, monkeypatch):
     from garminconnect import GarminConnectConnectionError
 
     g, _, client = wapi
@@ -1303,9 +1316,7 @@ def test_an_unreadable_food_log_answer_says_the_write_went_through(
     ]
 
 
-def test_an_unreadable_quick_add_answer_says_the_write_went_through(
-    wapi, monkeypatch
-):
+def test_an_unreadable_quick_add_answer_says_the_write_went_through(wapi, monkeypatch):
     from garminconnect import GarminConnectConnectionError
 
     g, _, client = wapi
@@ -1584,7 +1595,11 @@ def test_create_custom_meal(wapi, monkeypatch):
         "servingQty": 2.0,
     }
     assert meal["foods"][1]["foodMetaData"]["source"] == "GARMIN"
-    for foods in ([], [{"food_id": "1"}], [{"food_id": "1", "serving_id": "2", "source": "x"}]):
+    for foods in (
+        [],
+        [{"food_id": "1"}],
+        [{"food_id": "1", "serving_id": "2", "source": "x"}],
+    ):
         with pytest.raises(ValueError):
             g.create_custom_meal("Breakfast", foods)
 
@@ -1719,9 +1734,7 @@ def test_a_create_without_a_readable_answer_says_the_item_was_saved(
         if what == "food":
             g.create_custom_food("Porridge", "g", 100, 370)
         else:
-            g.create_custom_meal(
-                "Breakfast", [{"food_id": "5388", "serving_id": "9"}]
-            )
+            g.create_custom_meal("Breakfast", [{"food_id": "5388", "serving_id": "9"}])
     assert info.value.__notes__ == [
         f"Garmin accepted the custom {what}: check your custom {what}s before "
         "retrying."
@@ -1735,9 +1748,7 @@ def test_a_custom_food_update_may_answer_with_nothing(wapi):
 
 
 @pytest.mark.parametrize("what", ["food", "meal"])
-def test_a_custom_item_edit_holds_the_lock_from_read_to_write(
-    wapi, monkeypatch, what
-):
+def test_a_custom_item_edit_holds_the_lock_from_read_to_write(wapi, monkeypatch, what):
     g, rec, client = wapi
     rec.responses[f"{_N}/customFood"] = _FOOD
     rec.responses[f"{_N}/customMeal"] = _MEAL
@@ -1868,9 +1879,7 @@ def test_a_create_without_a_definite_answer_may_have_been_saved(
         if what == "food":
             g.create_custom_food("Porridge", "g", 100, 370)
         else:
-            g.create_custom_meal(
-                "Breakfast", [{"food_id": "5388", "serving_id": "9"}]
-            )
+            g.create_custom_meal("Breakfast", [{"food_id": "5388", "serving_id": "9"}])
     assert getattr(info.value, "__notes__", []) == (
         [
             f"Garmin may have applied the custom {what}: check your custom "
@@ -1893,7 +1902,9 @@ def test_demo_menus_never_use_the_back_key():
     import ast
     from pathlib import Path
 
-    tree = ast.parse((Path(__file__).parent.parent / "demo.py").read_text(encoding="utf-8"))
+    tree = ast.parse(
+        (Path(__file__).parent.parent / "demo.py").read_text(encoding="utf-8")
+    )
     menu = next(
         node.value
         for node in tree.body
@@ -1935,14 +1946,15 @@ def test_log_custom_meal_fills_only_the_missing_locale_field(wapi):
     assert (items[1]["regionCode"], items[1]["languageCode"]) == ("US", "pt-PT")
 
 
-
 def test_demo_pickers_read_every_page():
     # Load only the two helpers from the source, so demo.py isn't imported.
     import ast
     from pathlib import Path
     from typing import Any
 
-    tree = ast.parse((Path(__file__).parent.parent / "demo.py").read_text(encoding="utf-8"))
+    tree = ast.parse(
+        (Path(__file__).parent.parent / "demo.py").read_text(encoding="utf-8")
+    )
     wanted = [
         node
         for node in tree.body
@@ -2313,7 +2325,11 @@ def test_recipe_duplicates_take_the_one_given_source(wapi, order):
 
 @pytest.mark.parametrize(
     ("name", "data"),
-    [("lunch.jpg", b"\x89PNG\r\n"), ("lunch.png", b"\xff\xd8\xff"), ("lunch.jpg", b"GIF89a")],
+    [
+        ("lunch.jpg", b"\x89PNG\r\n"),
+        ("lunch.png", b"\xff\xd8\xff"),
+        ("lunch.jpg", b"GIF89a"),
+    ],
 )
 def test_image_bytes_must_match_the_file_type(wapi, tmp_path, name, data):
     from garminconnect import GarminConnectInvalidFileFormatError
@@ -2397,9 +2413,7 @@ def test_an_unanswered_settings_write_stops_locale_caching(
     assert searches_read() == 1
 
 
-def test_a_cached_locale_is_not_reused_while_a_settings_write_may_apply(
-    api, clock
-):
+def test_a_cached_locale_is_not_reused_while_a_settings_write_may_apply(api, clock):
     g, rec = api
     g.search_foods("rice")
     # As if a settings write without an answer ran in another thread and
@@ -2493,6 +2507,89 @@ def test_an_accepted_write_with_an_unreadable_answer_holds_nothing(
     with pytest.raises(GarminConnectConnectionError, match="could not be read"):
         _write_call(g, call)
     # Garmin answered, so the write is in place and the next edit reads it.
+    monkeypatch.setattr(client, "put", lambda *_a, **_kw: _Resp(204))
+    _write_call(g, call)
+
+
+def _no_answer(status=None):
+    from garminconnect import GarminConnectConnectionError
+
+    def put(*_a, **_kw):
+        err = GarminConnectConnectionError("no answer")
+        if status is not None:
+            err.response = _Resp(status)
+        raise err
+
+    return put
+
+
+@pytest.mark.parametrize("bulk", ["copy", "move"])
+def test_a_copy_or_move_waits_for_an_unanswered_food_log_update(
+    wapi, monkeypatch, clock, bulk
+):
+    from garminconnect import GarminConnectConnectionError
+
+    g, rec, client = wapi
+    monkeypatch.setattr(client, "put", _no_answer())
+    with pytest.raises(GarminConnectConnectionError, match="no answer"):
+        g.update_food_log("2026-12-04", "aaa111", meal_id=12)
+    monkeypatch.setattr(client, "put", lambda *_a, **_kw: _Resp(204))
+    run = g.copy_food_logs if bulk == "copy" else g.move_food_logs
+    reads = len(rec.calls)
+    # The update may still move the entry to meal 12, after the entry
+    # would be read here with its old meal.
+    with pytest.raises(GarminConnectConnectionError, match="try again in 300 s"):
+        run("2026-12-04", "2026-12-05", "aaa111")
+    assert len(rec.calls) == reads
+    clock.now += 301
+    run("2026-12-04", "2026-12-05", "aaa111")
+
+
+@pytest.mark.parametrize(
+    ("bulk", "status", "held"),
+    [("move", None, True), ("move", 503, True), ("move", 400, False)]
+    + [("copy", None, False)],
+)
+def test_an_unanswered_move_holds_food_log_updates(
+    wapi, monkeypatch, clock, bulk, status, held
+):
+    from garminconnect import GarminConnectConnectionError
+
+    g, _, client = wapi
+    run = g.copy_food_logs if bulk == "copy" else g.move_food_logs
+    monkeypatch.setattr(client, "put", _no_answer(status))
+    with pytest.raises(GarminConnectConnectionError, match="no answer"):
+        run("2026-12-04", "2026-12-04", "aaa111", target_meal_id=12)
+    monkeypatch.setattr(client, "put", lambda *_a, **_kw: _Resp(204))
+    if held:
+        # The late move could land after the update reads the entry.
+        with pytest.raises(GarminConnectConnectionError, match="try again in 300 s"):
+            g.update_food_log("2026-12-04", "aaa111", servings=2)
+        clock.now += 301
+    g.update_food_log("2026-12-04", "aaa111", servings=2)
+
+
+@pytest.mark.parametrize("error", ["nan", "type"])
+@pytest.mark.parametrize("call", ["meals", "settings", "update"])
+def test_a_body_that_cant_be_sent_holds_nothing(wapi, monkeypatch, clock, call, error):
+    from requests.exceptions import InvalidJSONError
+
+    g, rec, client = wapi
+    rec.responses[f"{_N}/settings/"] = {"calorieGoal": 2000, **_SETTINGS}
+    rec.responses[f"{_N}/meals/"] = {"meals": [{"mealId": 11, "mealName": "B"}]}
+
+    def put(*_a, **_kw):
+        # What requests raises while it builds the body, before sending.
+        if error == "nan":
+            raise InvalidJSONError("Out of range float values are not JSON compliant")
+        raise TypeError("Object of type set is not JSON serializable")
+
+    monkeypatch.setattr(client, "put", put)
+    with pytest.raises((InvalidJSONError, TypeError)) as info:
+        _write_call(g, call)
+    # Nothing went out, so there is nothing to check before retrying.
+    assert getattr(info.value, "__notes__", []) == []
+    assert g._nutrition_uncached_until <= clock.now
     monkeypatch.setattr(client, "put", lambda *_a, **_kw: _Resp(204))
     _write_call(g, call)
 
@@ -2627,9 +2724,7 @@ def test_demo_shows_the_notes_of_a_failed_call(demo_module, capsys):
     assert "copy_food_logs failed" in out
 
 
-def test_demo_does_not_read_an_accepted_write_as_an_http_error(
-    demo_module, capsys
-):
+def test_demo_does_not_read_an_accepted_write_as_an_http_error(demo_module, capsys):
     from types import SimpleNamespace
 
     from garminconnect import GarminConnectConnectionError
@@ -2711,7 +2806,6 @@ def test_update_recipe_reads_a_flat_ingredient_locale_first(wapi):
     assert (sent["regionCode"], sent["languageCode"]) == ("GB", "en-GB")
 
 
-
 def test_recipe_repeat_without_a_source_takes_the_first_one(wapi):
     g, _, client = wapi
     same = {"food_id": "5388", "serving_id": "9"}
@@ -2753,7 +2847,11 @@ def test_recipe_rejects_an_empty_source_and_an_endless_total(wapi):
 
 def test_update_recipe_keeps_its_known_locale_field(wapi):
     g, rec, client = wapi
-    rec.responses[f"{_N}/recipes/"] = {**_RECIPE, "regionCode": "US", "languageCode": None}
+    rec.responses[f"{_N}/recipes/"] = {
+        **_RECIPE,
+        "regionCode": "US",
+        "languageCode": None,
+    }
     g.update_recipe("r1", name="Pancakes 2")
     body = client.calls[-1][2]["json"]
     assert (body["regionCode"], body["languageCode"]) == ("US", "pt-PT")

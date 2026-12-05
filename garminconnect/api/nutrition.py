@@ -15,6 +15,8 @@ from pathlib import Path
 from time import monotonic
 from typing import Any
 
+from requests.exceptions import InvalidJSONError
+
 from ..exceptions import (
     GarminConnectAuthenticationError,
     GarminConnectConnectionError,
@@ -286,12 +288,14 @@ def _valid_locale(settings: dict[str, Any]) -> dict[str, Any]:
         region = region.strip().upper()
     language = settings.get("languageCode")
     return {
-        "regionCode": region
-        if isinstance(region, str) and _REGION_RE.fullmatch(region)
-        else None,
-        "languageCode": language
-        if isinstance(language, str) and _LANGUAGE_RE.fullmatch(language)
-        else None,
+        "regionCode": (
+            region if isinstance(region, str) and _REGION_RE.fullmatch(region) else None
+        ),
+        "languageCode": (
+            language
+            if isinstance(language, str) and _LANGUAGE_RE.fullmatch(language)
+            else None
+        ),
     }
 
 
@@ -309,9 +313,31 @@ def _unconfirmed(what: str, where: str, problem: str) -> GarminConnectConnection
 
 
 def _rejected(e: Exception) -> bool:
-    """Whether a write that raised ``e`` surely wasn't applied (a 4xx answer)."""
+    """Whether a write that raised ``e`` surely wasn't applied.
+
+    That is a 4xx answer, or a body that couldn't be turned into JSON, which
+    fails before anything is sent.
+    """
     status = getattr(getattr(e, "response", None), "status_code", 0)
-    return (isinstance(status, int) and 400 <= status < 500) or isinstance(e, _REJECTED)
+    return (
+        (isinstance(status, int) and 400 <= status < 500)
+        or isinstance(e, _REJECTED)
+        or _not_sent(e)
+    )
+
+
+def _not_sent(e: BaseException | None) -> bool:
+    """Whether ``e`` (or what it wraps) is a body that couldn't become JSON.
+
+    Requests raises ``InvalidJSONError`` for values JSON can't hold (NaN,
+    infinity) and ``TypeError`` for types it can't encode, both while it
+    builds the request.
+    """
+    while e is not None:
+        if isinstance(e, (InvalidJSONError, TypeError)):
+            return True
+        e = e.__cause__
+    return False
 
 
 def _note_if_unsure(e: Exception, what: str, where: str) -> None:
@@ -840,9 +866,11 @@ class NutritionMixin(GarminBase):
                 "action": "UPDATE",
                 "mealId": meal if meal is not None else old.get("mealId"),
                 "foodId": meta.get("foodId"),
-                "servingId": serving
-                if serving is not None
-                else old.get("servingId") or content.get("servingId"),
+                "servingId": (
+                    serving
+                    if serving is not None
+                    else old.get("servingId") or content.get("servingId")
+                ),
                 "source": meta.get("source"),
                 "regionCode": meta.get("regionCode"),
                 "languageCode": meta.get("languageCode"),
@@ -940,6 +968,9 @@ class NutritionMixin(GarminBase):
         target_meal_id: int | str | None,
         target_meal_time: str | time | None,
     ) -> Any:
+        # An update that got no answer may still land; a copy or move made
+        # from the entries read now would then carry their old meal.
+        _check_settled("food log")
         old = self._food_log_items(from_date, ids)
         meal_time = (
             None if target_meal_time is None else self._meal_time(target_meal_time)
@@ -989,6 +1020,9 @@ class NutritionMixin(GarminBase):
                 # A 4xx is a definite rejection; anything else (timeout, 5xx)
                 # may have been applied even though no answer came back.
                 rejected = _rejected(e)
+                if action == "MOVE":
+                    # A late move changes the entries an update would read.
+                    _mark_unsettled("food log", e)
                 later = [i["logId"] for _, rest in pending[n + 1 :] for i in rest]
                 parts = [f"applied: {done}"] if done else []
                 parts.append(
@@ -1040,6 +1074,9 @@ class NutritionMixin(GarminBase):
         requests fails, the error says which log ids were applied, which were
         rejected or not confirmed, and which were not sent. Returns the
         response of the last request.
+
+        Like an update, a copy is refused for 5 minutes after a food log
+        update or move that got no answer (see :meth:`update_food_log`).
         """
         from_date = _validate_date_format(from_date, "from_date")
         if isinstance(to_dates, str):
@@ -1066,6 +1103,10 @@ class NutritionMixin(GarminBase):
         PUT /nutrition-service/food/logs/bulk with ``action: MOVE``. Like
         :meth:`copy_food_logs`, entries from different meals are sent as one
         request per meal.
+
+        A move that gets no definite answer holds further food log updates,
+        copies and moves for 5 minutes, as an update does, since it may still
+        land and change the entries they would read.
         """
         from_date = _validate_date_format(from_date, "from_date")
         to_date = _validate_date_format(to_date, "to_date")
@@ -2085,16 +2126,20 @@ class NutritionMixin(GarminBase):
             body: dict[str, Any] = {
                 "recipeId": recipe["recipeId"],
                 "foodId": rid,
-                "recipeName": new_name
-                if name is not None
-                else recipe.get("recipeName") or meta.get("foodName"),
+                "recipeName": (
+                    new_name
+                    if name is not None
+                    else recipe.get("recipeName") or meta.get("foodName")
+                ),
                 "yield": new_yield if servings is not None else recipe.get("yield"),
-                "servingUnit": new_unit
-                if serving_unit is not None
-                else recipe.get("servingUnit") or content.get("servingUnit"),
-                "brandName": new_brand
-                if brand_name is not None
-                else recipe.get("brandName"),
+                "servingUnit": (
+                    new_unit
+                    if serving_unit is not None
+                    else recipe.get("servingUnit") or content.get("servingUnit")
+                ),
+                "brandName": (
+                    new_brand if brand_name is not None else recipe.get("brandName")
+                ),
                 "notes": new_notes if notes is not None else recipe.get("notes"),
                 **locale,
                 "ingredients": old,
