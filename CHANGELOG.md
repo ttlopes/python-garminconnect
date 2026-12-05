@@ -19,6 +19,8 @@ page.
 
 - **Recipes can be created, read, changed and deleted**: new `create_recipe()`, `get_recipes()`, `get_recipe()`, `update_recipe()` and `delete_recipe()`. A recipe is built from foods in Garmin's database or your custom foods and says how many servings it makes; it is addressed by its `foodId`. `update_recipe()` renames it, changes its servings or details, or replaces its ingredients (an ingredient you keep gets its new amount, the others are removed). `upload_nutrition_image()` and `delete_nutrition_image()` now also take `"recipe"`. `PATCH` requests are now supported by the API client. In `demo.py` (Nutrition, options D to H).
 
+- **Health Status and other health reads from the Garmin Connect app**: new `get_health_status()` and `get_health_status_range()` return Health Status, the overnight metrics Garmin compares with your baseline, for one day or each day in a range. Also new: `get_body_battery_message()` (the data behind today's Body Battery message), `get_manual_stress_levels()` (stress levels logged by hand), `get_blood_pressure_categories()` (the limits Garmin uses to classify readings, per country), `get_stamina_curve_change()` (the earliest and latest stamina curve in a range) and `get_pushes_goal()` (the wheelchair pushes goal for a day). All are read-only, checked live on a test account, and in `demo.py`.
+
 ## [0.3.21] - 2026-11-28
 
 ### Added
