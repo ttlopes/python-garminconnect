@@ -341,17 +341,30 @@ def _mark_unsettled(kind: str, e: Exception) -> None:
 
 
 @contextmanager
-def _sending(what: str, where: str) -> Iterator[None]:
-    """Wrap sending a write: an error without a definite answer gets a note."""
+def _sending(what: str, where: str, hold: str | None = None) -> Iterator[None]:
+    """Wrap sending a write: an error without a definite answer gets a note.
+
+    With ``hold``, such an error also holds further edits of that kind (see
+    ``_UNSETTLED``). Only the send is wrapped: once Garmin has answered, the
+    write is settled even if its answer can't be read.
+    """
     try:
         yield
     except Exception as e:
         _note_if_unsure(e, what, where)
+        if hold is not None:
+            _mark_unsettled(hold, e)
         raise
 
 
 class NutritionMixin(GarminBase):
-    """Nutrition: food search and logging, meals, settings and reference data."""
+    """Nutrition: food search and logging, meals, settings and reference data.
+
+    Logging in again on an instance while another thread makes nutrition
+    calls on it isn't supported: a call that started under one account may
+    send its request, or a region and language it read, under the other.
+    The calls check for a login only around their own reads.
+    """
 
     def _meal_time(self, meal_time: str | time | None) -> str:
         """Return ``HH:MM:SS``; the default is the current time in the profile's timezone."""
@@ -377,18 +390,30 @@ class NutritionMixin(GarminBase):
             raise ValueError(f"no logged food with id(s) {missing} on {cdate}")
         return [found[i] for i in log_ids]
 
-    def _put_food_logs(self, cdate: str, items: list[dict[str, Any]]) -> Any:
+    def _put_food_logs(
+        self, cdate: str, items: list[dict[str, Any]], hold: str | None = None
+    ) -> Any:
         url = self.garmin_connect_nutrition_daily_food_logs
         body = {"mealDate": cdate, "foodLogItems": items}
-        return self._write(url, body, f"the food log write on {cdate}", "the day's log")
+        return self._write(
+            url, body, f"the food log write on {cdate}", "the day's log", hold
+        )
 
-    def _write(self, url: str, body: dict[str, Any], what: str, where: str) -> Any:
+    def _write(
+        self,
+        url: str,
+        body: dict[str, Any],
+        what: str,
+        where: str,
+        hold: str | None = None,
+    ) -> Any:
         """PUT a write and decode Garmin's answer.
 
         If no definite answer comes back, or the answer can't be read, the
-        error says the write may be saved and to check ``where`` first.
+        error says the write may be saved and to check ``where`` first. With
+        ``hold``, only a send without a definite answer holds later edits.
         """
-        with _sending(what, where):
+        with _sending(what, where, hold):
             resp = self.client.put("connectapi", url, json=body)
         return self._accepted(resp, what, where)
 
@@ -430,10 +455,12 @@ class NutritionMixin(GarminBase):
         """
         if region_code is not None and language_code is not None:
             return region_code, language_code
+        # The account is read before the date, so a login between the two
+        # is caught by the check after the settings read.
+        account = (self.display_name, self._session_generation)
         key = (
             self.today().isoformat(),
-            self.display_name,
-            self._session_generation,
+            *account,
             self._nutrition_settings_version,
         )
         now = monotonic()
@@ -451,7 +478,7 @@ class NutritionMixin(GarminBase):
         else:
             url = f"{self.garmin_connect_nutrition_daily_settings}/{key[0]}"
             raw = self.connectapi(url)
-            if (self.display_name, self._session_generation) != key[1:3]:
+            if (self.display_name, self._session_generation) != account:
                 # Someone logged in during the read: the settings may be the
                 # other account's.
                 raise GarminConnectConnectionError(
@@ -823,11 +850,7 @@ class NutritionMixin(GarminBase):
                 "customMealId": old.get("customMealId"),
             }
             logger.debug("Updating logged food on %s", cdate)
-            try:
-                return self._put_food_logs(cdate, [item])
-            except Exception as e:
-                _mark_unsettled("food log", e)
-                raise
+            return self._put_food_logs(cdate, [item], hold="food log")
 
     def delete_food_logs(self, cdate: str, log_ids: str | list[str]) -> Any:
         """Remove logged foods (and quick adds) from a day.
@@ -901,6 +924,22 @@ class NutritionMixin(GarminBase):
         target_meal_time: str | time | None,
     ) -> Any:
         ids = _log_ids(log_ids)
+        # Held to the end, so a food log update can't read an entry before
+        # the copy or move and write it back after.
+        with _EDIT_LOCK:
+            return self._bulk_food_logs_locked(
+                action, from_date, to_dates, ids, target_meal_id, target_meal_time
+            )
+
+    def _bulk_food_logs_locked(
+        self,
+        action: str,
+        from_date: str,
+        to_dates: list[str],
+        ids: list[str],
+        target_meal_id: int | str | None,
+        target_meal_time: str | time | None,
+    ) -> Any:
         old = self._food_log_items(from_date, ids)
         meal_time = (
             None if target_meal_time is None else self._meal_time(target_meal_time)
@@ -1139,13 +1178,13 @@ class NutritionMixin(GarminBase):
             }
             url = f"{self.garmin_connect_nutrition_daily_meals}/{cdate}"
             logger.debug("Updating meal definitions from %s", cdate)
-            try:
-                return self._write(
-                    url, body, f"the meals from {cdate}", f"the meals for {cdate}"
-                )
-            except Exception as e:
-                _mark_unsettled("meals", e)
-                raise
+            return self._write(
+                url,
+                body,
+                f"the meals from {cdate}",
+                f"the meals for {cdate}",
+                hold="meals",
+            )
 
     def update_nutrition_settings(self, cdate: str, changes: dict[str, Any]) -> Any:
         """Change nutrition goals and settings from ``cdate`` on.
@@ -1340,7 +1379,8 @@ class NutritionMixin(GarminBase):
     def _put_custom_food(self, body: dict[str, Any], create: bool = False) -> Any:
         url = f"{self.garmin_connect_nutrition_url}/customFood"
         what, where = "the custom food", "your custom foods"
-        with _sending(what, where):
+        # An edit that got no answer holds the next one (see update_custom_food).
+        with _sending(what, where, None if create else "custom food"):
             resp = self.client.put("connectapi", url, json=body)
         if create:
             return self._created(
@@ -1459,11 +1499,7 @@ class NutritionMixin(GarminBase):
             contents[0].update(new_nutrients)
             body = {**food, "foodMetaData": meta, "nutritionContents": contents}
             logger.debug("Updating a custom food")
-            try:
-                return self._put_custom_food(body)
-            except Exception as e:
-                _mark_unsettled("custom food", e)
-                raise
+            return self._put_custom_food(body)
 
     def delete_custom_food(self, custom_food_id: str) -> Any:
         """Delete a custom food. DELETE /nutrition-service/customFood/{foodId}."""
@@ -1539,7 +1575,8 @@ class NutritionMixin(GarminBase):
     def _put_custom_meal(self, meal: dict[str, Any], create: bool = False) -> Any:
         url = f"{self.garmin_connect_nutrition_url}/customMeal"
         what, where = "the custom meal", "your custom meals"
-        with _sending(what, where):
+        # An edit that got no answer holds the next one (see update_custom_meal).
+        with _sending(what, where, None if create else "custom meal"):
             resp = self.client.put("connectapi", url, json={"customMeal": meal})
         if create:
             return self._created(
@@ -1612,11 +1649,7 @@ class NutritionMixin(GarminBase):
             if new_foods is not None:
                 meal["foods"] = new_foods
             logger.debug("Updating a custom meal")
-            try:
-                return self._put_custom_meal(meal)
-            except Exception as e:
-                _mark_unsettled("custom meal", e)
-                raise
+            return self._put_custom_meal(meal)
 
     def delete_custom_meal(self, custom_meal_id: int | str) -> Any:
         """Delete a custom meal. DELETE /nutrition-service/customMeal/{id}."""
@@ -2069,12 +2102,8 @@ class NutritionMixin(GarminBase):
             url = f"{self.garmin_connect_nutrition_url}/recipes/{rid}"
             what, where = "the recipe edit", "the recipe"
             logger.debug("Updating a recipe")
-            try:
-                with _sending(what, where):
-                    resp = self.client.patch("connectapi", url, json=body)
-            except Exception as e:
-                _mark_unsettled("recipe", e)
-                raise
+            with _sending(what, where, hold="recipe"):
+                resp = self.client.patch("connectapi", url, json=body)
             return self._accepted(resp, what, where)
 
     def delete_recipe(self, food_id: str) -> Any:

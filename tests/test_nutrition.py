@@ -1824,6 +1824,30 @@ def test_an_unanswered_custom_item_edit_holds_the_next_one(
     assert len(rec.calls) > reads
 
 
+@pytest.mark.parametrize("what", ["food", "meal"])
+def test_a_custom_item_edit_with_an_unreadable_answer_holds_nothing(
+    wapi, monkeypatch, clock, what
+):
+    from garminconnect import GarminConnectConnectionError
+
+    g, rec, client = wapi
+    rec.responses[f"{_N}/customFood"] = _FOOD
+    rec.responses[f"{_N}/customMeal"] = _MEAL
+
+    def edit():
+        if what == "food":
+            g.update_custom_food("abc123", name="Oats")
+        else:
+            g.update_custom_meal(303246, name="Lunch")
+
+    monkeypatch.setattr(client, "put", lambda *_a, **_kw: _Unreadable(200, "x"))
+    with pytest.raises(GarminConnectConnectionError, match="could not be read"):
+        edit()
+    # Garmin answered, so the edit is in place and the next one reads it.
+    monkeypatch.setattr(client, "put", lambda *_a, **_kw: _Resp(204))
+    edit()
+
+
 @pytest.mark.parametrize(("status", "noted"), [(None, True), (503, True), (400, False)])
 @pytest.mark.parametrize("what", ["food", "meal"])
 def test_a_create_without_a_definite_answer_may_have_been_saved(
@@ -2154,6 +2178,9 @@ def test_an_unreadable_recipe_edit_answer_says_it_was_saved(wapi, monkeypatch):
     assert info.value.__notes__ == [
         "Garmin accepted the recipe edit: check the recipe before retrying."
     ]
+    # Garmin answered, so the edit is in place and the next one may run.
+    monkeypatch.setattr(client, "patch", lambda *_a, **_kw: _Resp(204))
+    g.update_recipe("r1", name="Crepes")
 
 
 @pytest.mark.parametrize(("status", "noted"), [(None, True), (503, True), (400, False)])
@@ -2400,6 +2427,24 @@ def test_settings_read_during_a_login_are_not_used(api, monkeypatch):
     assert g._nutrition_locale_cache is None
 
 
+def test_a_login_while_the_date_is_read_is_caught(api, monkeypatch):
+    from garminconnect import GarminConnectConnectionError
+
+    g, _ = api
+    today = g.today
+
+    def login_then_today():
+        # Another thread logs in to a different account just as the date
+        # is read, before the settings read starts.
+        g._session_generation += 1
+        return today()
+
+    monkeypatch.setattr(g, "today", login_then_today)
+    with pytest.raises(GarminConnectConnectionError, match="account changed"):
+        g.search_foods("rice")
+    assert g._nutrition_locale_cache is None
+
+
 @pytest.mark.parametrize(("status", "held"), [(None, True), (503, True), (400, False)])
 @pytest.mark.parametrize("call", ["meals", "settings", "update"])
 def test_an_unanswered_write_holds_the_next_edit_of_its_kind(
@@ -2433,6 +2478,23 @@ def test_an_unanswered_write_holds_the_next_edit_of_its_kind(
         clock.now += 301
     _write_call(g, call)
     assert len(rec.calls) > reads
+
+
+@pytest.mark.parametrize("call", ["meals", "settings", "update"])
+def test_an_accepted_write_with_an_unreadable_answer_holds_nothing(
+    wapi, monkeypatch, clock, call
+):
+    from garminconnect import GarminConnectConnectionError
+
+    g, rec, client = wapi
+    rec.responses[f"{_N}/settings/"] = {"calorieGoal": 2000, **_SETTINGS}
+    rec.responses[f"{_N}/meals/"] = {"meals": [{"mealId": 11, "mealName": "B"}]}
+    monkeypatch.setattr(client, "put", lambda *_a, **_kw: _Unreadable(200, "x"))
+    with pytest.raises(GarminConnectConnectionError, match="could not be read"):
+        _write_call(g, call)
+    # Garmin answered, so the write is in place and the next edit reads it.
+    monkeypatch.setattr(client, "put", lambda *_a, **_kw: _Resp(204))
+    _write_call(g, call)
 
 
 class _WatchedLock:
@@ -2495,7 +2557,7 @@ def _watch_edit_lock(monkeypatch, events):
     return free_elsewhere
 
 
-@pytest.mark.parametrize("method", ["settings", "meals", "food log"])
+@pytest.mark.parametrize("method", ["settings", "meals", "food log", "move"])
 def test_an_edit_holds_the_lock_from_read_to_write(wapi, monkeypatch, method):
     g, rec, client = wapi
     rec.responses[f"{_N}/settings/"] = {"calorieGoal": 2000, **_SETTINGS}
@@ -2519,8 +2581,12 @@ def test_an_edit_holds_the_lock_from_read_to_write(wapi, monkeypatch, method):
         g.update_nutrition_settings("2026-12-04", {"calorieGoal": 2100})
     elif method == "meals":
         g.update_nutrition_meals("2026-12-04", {11: {"mealName": "Breakfast"}})
-    else:
+    elif method == "food log":
         g.update_food_log("2026-12-04", "aaa111", meal_time="09:00")
+    else:
+        # A move reads the entries and writes them back elsewhere, so an
+        # update of the same entry mustn't run in between.
+        g.move_food_logs("2026-12-04", "2026-12-05", "aaa111")
     # One hold spans the read and the write.
     assert events == ["lock", "read", "write", "unlock"]
     assert free_elsewhere()
