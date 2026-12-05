@@ -1264,3 +1264,45 @@ def test_set_lifestyle_auto_logging(writer):
     with pytest.raises(ValueError):
         g.set_lifestyle_auto_logging("true")
     assert len(calls) == 2
+
+
+# --- Strength totals per exercise ----------------------------------------------
+
+_EXERCISES = "/fitnessstats-service/fitnessstats/activity/exercises"
+
+
+@pytest.mark.parametrize(
+    ("args", "path"),
+    [
+        ((), f"{_EXERCISES}/daily/strength_training"),
+        (("monthly",), f"{_EXERCISES}/monthly/strength_training"),
+        (("daily", "HIIT"), f"{_EXERCISES}/daily/hiit"),
+        (("monthly", " strength_training "), f"{_EXERCISES}/monthly/strength_training"),
+    ],
+)
+def test_exercise_stats_sends_the_app_request(api, args, path):
+    g, rec = api
+    rec.result = [{"calendarDate": "2026-10-01", "exerciseSummaries": []}]
+    assert g.get_exercise_stats("2026-09-16", "2026-10-16", *args) == rec.result
+    verb, sent, kw = _last(rec)
+    assert (verb, sent) == ("GET", path)
+    assert kw.get("params") == {"startDate": "2026-09-16", "endDate": "2026-10-16"}
+
+
+@pytest.mark.parametrize(
+    ("args", "message"),
+    [
+        (("2026-10-16", "2026-09-16"), "after"),
+        (("16-09-2026", "2026-10-16"), "cdate|start|format|YYYY"),
+        (("2026-09-16", "2026-10-16", "weekly"), "daily' or 'monthly"),
+        (("2026-09-16", "2026-10-16", "daily", "../x"), "letters and underscores"),
+        (("2026-09-16", "2026-10-16", "daily", "hiit2"), "letters and underscores"),
+        (("2026-09-16", "2026-10-16", "daily", ""), "non-empty"),
+    ],
+)
+def test_exercise_stats_rejects_bad_arguments(api, args, message):
+    g, rec = api
+    with pytest.raises(ValueError, match=message):
+        g.get_exercise_stats(*args)
+    assert rec.calls == []
+

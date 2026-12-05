@@ -11,7 +11,7 @@
 The Garmin Connect API library comes with two examples:
 
 - **`example.py`** - Simple getting-started example showing authentication, token storage, and basic API calls
-- **`demo.py`** - Comprehensive demo providing access to **329 API methods** organized into **17 categories** for easy navigation
+- **`demo.py`** - Comprehensive demo providing access to **353 API methods** organized into **17 categories** for easy navigation
 
 ```bash
 $ ./demo.py
@@ -52,13 +52,13 @@ Make your selection:
 
 ## API Coverage Statistics
 
-- **Total API Methods**: 407 methods; every method with a one-line description is listed in the [Method Reference](#-method-reference)
+- **Total API Methods**: 431 methods; every method with a one-line description is listed in the [Method Reference](#-method-reference)
 - **Categories**: 17 organized sections
 - **Web-app endpoint map**: the endpoints the Garmin Connect web app uses documented with the exact request it sends and whether it was verified live, in [docs/API_ENDPOINTS.md](docs/API_ENDPOINTS.md); the dashboard's GraphQL operations are in [docs/graphql_operations.md](docs/graphql_operations.md)
 - **User & Profile**: 8 methods (basic user info, settings)
-- **Daily Health & Activity**: 27 methods (today's health data plus daily calories, resting HR and sleep ranges, editing when a night started and ended, Health Status, today's Body Battery message, stress logged by hand, blood pressure categories)
+- **Daily Health & Activity**: 37 methods (today's health data plus daily calories, resting HR and sleep ranges, editing when a night started and ended, Health Status, today's Body Battery message, stress logged by hand, blood pressure categories, lifestyle logging and how much of it was done each day)
 - **Advanced Health Metrics**: 35 methods (fitness metrics, HRV, VO2, FTP range, training readiness, training zones, running tolerance, training load balance, daily training status, activity training load)
-- **Historical Data & Trends**: 30 methods (date range queries, weekly aggregates, stamina curve change)
+- **Historical Data & Trends**: 31 methods (date range queries, weekly aggregates, stamina curve change, strength totals per exercise)
 - **Activities & Workouts**: 39 methods (comprehensive activity, workout management, typed workout uploads including strength and swim CSS targets, in-place edit, scheduling, push to device, import, activity type/subtype filtering, earliest-upcoming-workout lookup, activity photos: list, add and remove)
 - **Body Composition & Weight**: 11 methods (weight tracking, body composition)
 - **Goals & Achievements**: 25 methods (challenges, badges, goals, wheelchair pushes goal)
@@ -134,13 +134,13 @@ source .venv/bin/activate  # On Windows: .venv\Scripts\activate
 pip install -e ".[example]"
 
 python3 ./example.py   # simple getting-started example
-python3 ./demo.py      # comprehensive demo (329 API methods)
+python3 ./demo.py      # comprehensive demo (353 API methods)
 ```
 
 ## 📚 Method Reference
 
 <!-- METHODS:START -->
-407 public methods on `Garmin`, generated from the code by `scripts/gen_method_reference.py`. Click a section to expand it.
+431 public methods on `Garmin`, generated from the code by `scripts/gen_method_reference.py`. Click a section to expand it.
 
 <details><summary><b>Login, profile & account</b> (22)</summary>
 
@@ -171,7 +171,7 @@ python3 ./demo.py      # comprehensive demo (329 API methods)
 
 </details>
 
-<details><summary><b>Daily health & wellness</b> (80)</summary>
+<details><summary><b>Daily health & wellness</b> (90)</summary>
 
 | Method | Description |
 | --- | --- |
@@ -268,7 +268,7 @@ python3 ./demo.py      # comprehensive demo (329 API methods)
 
 </details>
 
-<details><summary><b>Performance metrics</b> (47)</summary>
+<details><summary><b>Performance metrics</b> (48)</summary>
 
 | Method | Description |
 | --- | --- |
@@ -283,6 +283,7 @@ python3 ./demo.py      # comprehensive demo (329 API methods)
 | `get_cycling_ftp()` | Return cycling Functional Threshold Power (FTP) information. |
 | `get_daily_training_status(cdate)` | Return the training status for a single day for the current user. |
 | `get_endurance_score(startdate, enddate=None, aggregation='weekly')` | Return endurance score by day for 'startdate' format 'YYYY-MM-DD' through enddate 'YYYY-MM-DD'. |
+| `get_exercise_stats(start, end, aggregation='daily', activity_type='strength_training')` | Return the totals per exercise of strength (or other set-based) workouts. |
 | `get_fitness_age_daily(start, end)` | Return daily Fitness Age history (fitness age, RHR, body fat, ...). |
 | `get_fitness_age_details(cdate=None)` | Return Fitness Age with its components and achievable targets. |
 | `get_fitness_age_weekly(end=None, weeks=52)` | Return weekly Fitness Age history for `weeks` weeks ending at `end`. |
@@ -1110,7 +1111,7 @@ activity has photos attached.
 
 ### Additional Resources
 - **Simple Example**: [example.py](https://raw.githubusercontent.com/cyberjunky/python-garminconnect/master/example.py) - Getting started guide
-- **Comprehensive Demo**: [demo.py](https://raw.githubusercontent.com/cyberjunky/python-garminconnect/master/demo.py) - All 329 API methods
+- **Comprehensive Demo**: [demo.py](https://raw.githubusercontent.com/cyberjunky/python-garminconnect/master/demo.py) - All 353 API methods
 - **API Documentation**: Comprehensive method documentation in source code
 - **Test Cases**: Real-world usage examples in `tests/` directory
 
