@@ -177,7 +177,10 @@ python3 ./demo.py      # comprehensive demo (329 API methods)
 | --- | --- |
 | `add_hydration_data(value_in_ml, timestamp=None, cdate=None)` | Log a hydration intake in ml (negative values subtract). |
 | `add_jetlag_trip(start_date, end_date, flights)` | Create a Jet Lag Adviser trip. |
+| `clear_lifestyle_behavior_log(behavior_id, cdate)` | Remove a day's log entry for a lifestyle behavior. |
+| `create_lifestyle_behaviors(behaviors)` | Create custom lifestyle behaviors and return them. |
 | `delete_jetlag_trip(trip_id)` | Delete a Jet Lag Adviser trip. |
+| `delete_lifestyle_behaviors(behavior_ids)` | Delete custom lifestyle behaviors. |
 | `download_health_snapshot(requested_date)` | Download the Health Snapshot ZIP file for a calendar date. |
 | `download_health_snapshot_session(cdate, snapshot_uuid)` | Download one Health Snapshot session as a FIT file. |
 | `get_all_day_events(cdate)` | Return available daily events data 'cdate' format 'YYYY-MM-DD'. |
@@ -218,7 +221,10 @@ python3 ./demo.py      # comprehensive demo (329 API methods)
 | `get_intensity_minutes_data(cdate)` | Return available Intensity Minutes data 'cdate' format 'YYYY-MM-DD'. |
 | `get_jetlag_status(cdate=None)` | Return the Jet Lag Adviser guidance for a day (empty dict without a trip). |
 | `get_jetlag_trips()` | Return all Jet Lag Adviser trips, each with its flights. |
+| `get_lifestyle_auto_logging()` | Return the lifestyle auto-logging setting as `{"key", "value"}`. |
+| `get_lifestyle_behaviors(cdate)` | Return every lifestyle logging behavior, built-in and custom. |
 | `get_lifestyle_logging_data(cdate)` | Return lifestyle logging data for 'cdate' format 'YYYY-MM-DD'. |
+| `get_lifestyle_logging_stats(start, end)` | Return how many tracked behaviors were logged on each day of a range. |
 | `get_lifetime_totals()` | Return lifetime totals (distance, steps, calories, active days, ...). |
 | `get_manual_stress_levels(start, end)` | Return the stress levels the user logged by hand in a date range. |
 | `get_monthly_steps(end=None, months=12)` | Return monthly step totals for `months` months ending at `end`. |
@@ -252,9 +258,13 @@ python3 ./demo.py      # comprehensive demo (329 API methods)
 | `get_weekly_steps(end, weeks=52)` | Fetch weekly steps aggregates. |
 | `get_weekly_stress(end, weeks=52)` | Fetch weekly stress aggregates. |
 | `get_weekly_wellness_stats(start, end, metric_ids=None)` | Return weekly wellness metrics (default: resting heart rate, id 60). |
+| `log_lifestyle_behavior(behavior_id, cdate, logged=True, amount=None, sub_type_amounts=None)` | Log a lifestyle behavior for a day, replacing that day's entry. |
+| `set_lifestyle_auto_logging(enabled)` | Turn lifestyle auto-logging on or off. |
 | `set_sleep_window(cdate, sleep_start, sleep_end)` | Change when the night recorded for a day started and ended. |
 | `set_steps_goal(steps, cdate=None)` | Set a manual daily step goal, or return to the device's automatic goal. |
+| `set_tracked_lifestyle_behaviors(behavior_ids, cdate=None)` | Set which lifestyle behaviors are tracked from a date on. |
 | `update_jetlag_trip(trip_id, start_date, end_date, flights)` | Replace a Jet Lag Adviser trip. |
+| `update_lifestyle_behavior(behavior_id, *, name=None, measurement_type=None, sleep_related=None)` | Edit a custom lifestyle behavior and return it. |
 
 </details>
 
