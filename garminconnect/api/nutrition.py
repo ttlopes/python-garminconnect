@@ -521,7 +521,13 @@ class NutritionMixin(GarminBase):
                 "no valid food-database region or language in the nutrition "
                 "settings; pass region_code and language_code"
             )
-        if fresh and now >= self._nutrition_uncached_until:
+        latest = self._nutrition_locale_cache
+        if (
+            fresh
+            and now >= self._nutrition_uncached_until
+            # A lookup that overlapped this one may have stored a newer read.
+            and (latest is None or latest[2] <= now)
+        ):
             self._nutrition_locale_cache = (key, settings, now)
         return region_code, language_code
 
@@ -2083,6 +2089,10 @@ class NutritionMixin(GarminBase):
             locale = self._nutrition_locale(region or None, language or None)
             old = []
             for item in recipe.get("ingredients") or []:
+                if item.get("isInactive") or item.get("deleteIngredient"):
+                    # The read includes inactive entries; one an earlier edit
+                    # removed stays out rather than being sent back as kept.
+                    continue
                 item_meta = item.get("foodMetaData") or {}
                 item_content = (
                     item.get("selectedNutritionContent")
@@ -2138,7 +2148,13 @@ class NutritionMixin(GarminBase):
                     else recipe.get("servingUnit") or content.get("servingUnit")
                 ),
                 "brandName": (
-                    new_brand if brand_name is not None else recipe.get("brandName")
+                    new_brand
+                    if brand_name is not None
+                    else (
+                        recipe["brandName"]
+                        if "brandName" in recipe
+                        else meta.get("brandName")
+                    )
                 ),
                 "notes": new_notes if notes is not None else recipe.get("notes"),
                 **locale,

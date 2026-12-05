@@ -2068,6 +2068,43 @@ def test_update_recipe_renames_and_keeps_ingredients(wapi):
     ] == [("5388", "54068", 2.0, False), ("777", "1", 1.0, False)]
 
 
+@pytest.mark.parametrize("flag", ["isInactive", "deleteIngredient"])
+def test_update_recipe_keeps_a_removed_ingredient_out(wapi, flag):
+    g, rec, client = wapi
+    removed = {
+        "foodMetaData": {"foodId": "999", "source": "FATSECRET"},
+        "selectedNutritionContent": {"servingId": "9"},
+        "servingQty": 1.0,
+        flag: True,
+    }
+    rec.responses[f"{_N}/recipes/"] = {
+        **_RECIPE,
+        "ingredients": [*_RECIPE["ingredients"], removed],
+    }
+    g.update_recipe("r1", name="Crepes")
+    body = client.calls[-1][2]["json"]
+    # The read includes inactive ingredients; a rename doesn't bring one back.
+    assert [(i["foodId"], i["deleteIngredient"]) for i in body["ingredients"]] == [
+        ("5388", False),
+        ("777", False),
+    ]
+
+
+@pytest.mark.parametrize(
+    ("stored", "sent"),
+    [
+        ({"foodMetaData": {"brandName": "Acme"}}, "Acme"),
+        ({"brandName": "Top", "foodMetaData": {"brandName": "Acme"}}, "Top"),
+        ({"brandName": None, "foodMetaData": {"brandName": "Acme"}}, None),
+    ],
+)
+def test_update_recipe_keeps_a_brand_from_its_metadata(wapi, stored, sent):
+    g, rec, client = wapi
+    rec.responses[f"{_N}/recipes/"] = {**_RECIPE, **stored}
+    g.update_recipe("r1", name="Crepes")
+    assert client.calls[-1][2]["json"]["brandName"] == sent
+
+
 def test_update_recipe_replaces_ingredients(wapi):
     g, rec, client = wapi
     rec.responses[f"{_N}/recipes/"] = _RECIPE
@@ -2421,6 +2458,30 @@ def test_a_cached_locale_is_not_reused_while_a_settings_write_may_apply(api, clo
     g._nutrition_uncached_until = clock.now + 300
     g.search_foods("rice")
     assert _settings_reads(rec) == 2
+
+
+def test_a_slow_settings_read_keeps_a_newer_one(api, monkeypatch, clock):
+    g, rec = api
+    read = g.connectapi
+    calls = []
+
+    def connectapi(path, **kwargs):
+        result = read(path, **kwargs)
+        if not calls:
+            calls.append(path)
+            # While this read is slow, the region changes in the app and a
+            # second lookup reads and stores the new settings.
+            rec.responses[f"{_N}/settings/"] = {**_SETTINGS, "regionCode": "ES"}
+            clock.now += 1
+            g._nutrition_locale_cache = None
+            g.search_foods("rice")
+        return result
+
+    monkeypatch.setattr(g, "connectapi", connectapi)
+    g.search_foods("rice")
+    # The slow read finished last but doesn't replace the newer one.
+    assert g._nutrition_locale_cache is not None
+    assert g._nutrition_locale_cache[1]["regionCode"] == "ES"
 
 
 def test_settings_read_during_a_login_are_not_used(api, monkeypatch):
