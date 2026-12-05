@@ -21,6 +21,8 @@ page.
 
 - **Health Status and other health reads from the Garmin Connect app**: new `get_health_status()` and `get_health_status_range()` return Health Status, the overnight metrics Garmin compares with your baseline, for one day or each day in a range. Also new: `get_body_battery_message()` (the data behind today's Body Battery message), `get_manual_stress_levels()` (stress levels logged by hand), `get_blood_pressure_categories()` (the limits Garmin uses to classify readings, per country), `get_stamina_curve_change()` (the earliest and latest stamina curve in a range) and `get_pushes_goal()` (the wheelchair pushes goal for a day). All are read-only, checked live on a test account, and in `demo.py`.
 
+- **Activity details from the Garmin Connect app**: new `get_activity_polyline_full_resolution()` (every recorded track point with its time), `get_activity_time_in_gear()` (time in each bike gear with electronic shifting), `get_activity_stamina_time_in_zones()` (time in stamina zones by speed or power), `get_activity_connect_iq_fields()` (Connect IQ data fields recorded with an activity), `get_activity_workouts()` (workouts linked to an activity) and `get_activity_type_for_fit_sport()` (the Connect activity type for a FIT sport and sub-sport). All are read-only and in `demo.py`.
+
 ## [0.3.21] - 2026-11-28
 
 ### Added
